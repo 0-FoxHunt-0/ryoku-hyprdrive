@@ -314,7 +314,20 @@ namespace Hyprdrive::ShowDesktop {
             trace(std::format("out of view: {} windows parked on {}", S.wins.size(), PARK_NAME));
         }
 
-        void comeBack(const char* why) {
+        // The window picked from the dock or a notification while parked:
+        // Hyprland focused it on the park, so show its own desktop and focus
+        // it there, as it would have been without show desktop.
+        void focusChosen(const PHLWINDOW& w) {
+            const auto WS  = w->m_workspace;
+            const auto MON = WS ? WS->m_monitor.lock() : nullptr;
+            if (!MON || !w->mapped())
+                return;
+            if (MON->m_activeWorkspace != WS)
+                MON->changeWorkspace(WS, false, true, true);
+            Desktop::focusState()->fullWindowFocus(w, Desktop::FOCUS_REASON_OTHER);
+        }
+
+        void comeBack(const char* why, PHLWINDOW chosen = nullptr) {
             if (!g_state || !g_state->out)
                 return;
             auto& S     = *g_state;
@@ -329,7 +342,10 @@ namespace Hyprdrive::ShowDesktop {
                 S.spring.snap(1.0);
             for (const auto& E : S.wins)
                 place(E, parked ? 1.0 : S.spring.x);
-            giveFocusBack(S);
+            if (chosen && parked)
+                focusChosen(chosen);
+            else
+                giveFocusBack(S);
             S.last = Time::steadyNow();
             damage();
             armTick();
@@ -412,7 +428,7 @@ namespace Hyprdrive::ShowDesktop {
             if (g_parking)
                 return;
             if (g_state && g_state->out && w && ours(w) && deliberate(reason))
-                comeBack("one of them was focused");
+                comeBack("one of them was focused", w);
         });
         g_desktopHook = Event::bus()->m_events.workspace.active.listen([](PHLWORKSPACE) {
             // Leaving the shown desktop must not restore: parked windows stay
