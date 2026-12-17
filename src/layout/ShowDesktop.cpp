@@ -24,6 +24,7 @@
 #include "MotionClock.hpp"
 #include "ShowDesktopMath.hpp"
 #include "Minimize.hpp"
+#include "ScratchpadRule.hpp"
 #include "Config.hpp"
 #include "DebugPaths.hpp"
 #include "IOverview.hpp"
@@ -59,7 +60,7 @@ namespace Hyprdrive::ShowDesktop {
         // Super+D came back floating and off its canvas places. special:desktop
         // is never shown; we only move, and put each window back with the box
         // and floating flag it had.
-        constexpr const char* PARK_NAME = "special:desktop";
+        constexpr const char* PARK_NAME = ScratchpadRule::PARK_NAME;
         PHLWORKSPACE          g_park;
 
         struct SWin {
@@ -234,12 +235,21 @@ namespace Hyprdrive::ShowDesktop {
                 W->m_realSize->m_Value = W->m_realSize->goal();
         }
 
+        // A parked window focused from the dock or a notification makes
+        // Hyprland open special:desktop to show it: closed once they are home.
+        void closePark() {
+            for (const auto& MON : State::monitorState()->monitors())
+                if (MON && MON->m_activeSpecialWorkspace && MON->m_activeSpecialWorkspace->displayName() == PARK_NAME)
+                    MON->setSpecialWorkspace(PHLWORKSPACE{});
+        }
+
         void unparkAll(std::vector<SWin>& wins) {
             for (auto& E : wins)
                 if (E.parked)
                     moveHome(E);
             for (auto& E : wins)
                 applyHome(E);
+            closePark();
         }
 
         void finish(const char* why) {
